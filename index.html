@@ -23,6 +23,7 @@ button{cursor:pointer;min-height:44px;border:0;background:none;border-radius:10p
 .band{margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 20px);padding-bottom:16px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 h1{font-size:26px;font-weight:800;line-height:1.05}
+#eye{width:44px;display:grid;place-items:center;margin-right:-9px}#eye[aria-pressed=false] #slash{display:none}
 .month{display:flex;align-items:center;gap:2px;font-weight:600}
 .month button{width:44px;font-size:24px;line-height:1}
 .month span{min-width:9.6em;text-align:center}
@@ -85,6 +86,7 @@ section{margin-top:30px}section h2{font-size:21px;margin-bottom:10px}
 .crop b{font-weight:600}.crop dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:6px 0 0}
 .crop dt{font-size:13px;color:var(--mute)}.crop dd{margin:0;font-weight:700;overflow-wrap:anywhere}
 @media(max-width:420px){.crop dl{grid-template-columns:repeat(2,minmax(0,1fr))}.seg button{font-size:14px}.seg.five{grid-template-columns:repeat(3,minmax(0,1fr))}.seg:not(.five){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.seg button{border:1px solid var(--line)}}
+@media(max-width:480px){.month{flex:1 0 100%;justify-content:space-between}}
 @media(max-width:350px){nav button{font-size:14px;padding:0}nav .wrap{gap:2px}.seg.five{grid-template-columns:repeat(2,minmax(0,1fr))}.pots button{padding:9px 7px}.pots .num{font-size:16px}}
 </style>
 <script>
@@ -133,7 +135,7 @@ if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch((
 </script></head><body>
 <header>
 <div class="band"><div class="wrap">
-<div class="top"><h1>Finanças</h1>
+<div class="top"><h1>Finanças</h1><button type="button" id="eye" aria-label="Ocultar valores" aria-pressed="false"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path id="slash" d="M4 20 20 4"/></svg></button>
 <div class="month"><button id="prev" aria-label="Mês anterior">‹</button><span id="mon" aria-live="polite"></span><button id="next" aria-label="Mês seguinte">›</button></div></div>
 <div class="pots" id="pots" role="group" aria-label="De quem é o dinheiro"></div>
 </div></div>
@@ -196,8 +198,11 @@ if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch((
 document.documentElement.lang='pt-PT';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const eur=(n,d=2)=>new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR',minimumFractionDigits:d,maximumFractionDigits:d}).format(n||0);
-const signed=(n,d=2)=>{const k=10**d,x=Math.round((n||0)*k)/k;return `<span class="${x>0?'pos':x<0?'neg':''}">${x>0?'+':x<0?'−':''}${eur(Math.abs(x),d)}</span>`};
+/* with hide on, amounts on screen become dots; what is being typed, and the exports, stay real */
+let hide=false;try{hide=localStorage.getItem('ocultar')==='1'}catch{}
+const DOTS='•••• €',eur=(n,d=2)=>hide?DOTS:eurR(n,d);
+const eurR=(n,d=2)=>new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR',minimumFractionDigits:d,maximumFractionDigits:d}).format(n||0);
+const signed=(n,d=2)=>{if(hide)return DOTS;const k=10**d,x=Math.round((n||0)*k)/k;return `<span class="${x>0?'pos':x<0?'neg':''}">${x>0?'+':x<0?'−':''}${eur(Math.abs(x),d)}</span>`};
 const nf=n=>new Intl.NumberFormat('pt-PT',{maximumFractionDigits:2}).format(n||0);
 const cap=t=>t.charAt(0).toUpperCase()+t.slice(1),low=t=>String(t||'').toLowerCase(),norm=t=>low(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const pad=n=>String(n).padStart(2,'0');
@@ -357,10 +362,10 @@ function files(){
 const thumb=f=>/^[0-9a-f]{32}$/i.test(f.id)?`<a href="_blob/${f.id}" target="_blank" rel="noopener">${/^image\//.test(f.type)?`<img src="_blob/${f.id}" alt="${esc(f.name)}" loading="lazy">`:'<span class="pdf">PDF</span>'}</a>`:'';
 function live(){
  const b=$('save');if(!b)return;const t=draft.type,ar=draft.unit==='arroba',n=t==='harvest'?kgNow():parse(draft.amount);
- const w=n>0?(t==='harvest'?kgs(n,ar):eur(n)):'';
+ const w=n>0?(t==='harvest'?kgs(n,ar):eurR(n)):'';
  b.textContent=busy?'A guardar…':draft.id?'Guardar alterações':'Guardar '+low(TYPES[t])+(w&&t!=='document'?' de '+w:'')+(t==='harvest'||t==='transfer'?'':IN[draft.pot]);b.disabled=busy;
  if($('conv'))$('conv').textContent=n>0?(ar?`São ${nf(n)} kg.`:`São ${kgs(n,true)}.`):'';
- if($('worth')){const L=draft.out||[],p=parse(draft.price),v=L.length?L.reduce((t,o)=>t+(parse(o.qty)||0)*(parse(o.price)||0),0):n>0&&p>0?n/(ar?AR:1)*p:0;$('worth').textContent=v>0?`${eur(v)} contam como receita da Quinta. Não adiciones a venda outra vez como receita.`:L.length?'Deixa o preço vazio se ainda não vendeste tudo. Se vendes aos poucos, adiciona cada venda como Receita.':'Deixa o preço vazio se ainda não vendeste. Podes adicioná-lo mais tarde.'}
+ if($('worth')){const L=draft.out||[],p=parse(draft.price),v=L.length?L.reduce((t,o)=>t+(parse(o.qty)||0)*(parse(o.price)||0),0):n>0&&p>0?n/(ar?AR:1)*p:0;$('worth').textContent=v>0?`${eurR(v)} contam como receita da Quinta. Não adiciones a venda outra vez como receita.`:L.length?'Deixa o preço vazio se ainda não vendeste tudo. Se vendes aos poucos, adiciona cada venda como Receita.':'Deixa o preço vazio se ainda não vendeste. Podes adicioná-lo mais tarde.'}
 }
 function say(t,c=''){const m=$('msg');if(m){m.textContent=t;m.className='msg '+c}}
 
@@ -512,8 +517,9 @@ function sum(h){
 const nice=d=>{const[y,m,k]=d.split('-');return new Date(+y,m-1,+k).toLocaleDateString('pt-PT',{day:'numeric',month:'short',year:'numeric'})};
 const held=d=>{const n=Math.max(0,gap(d,today()));return n<365?`${n} dia${n===1?'':'s'}`:`${nf(Math.floor(n/365*10)/10)} anos`};
 const pct=x=>x.put&&Math.abs(x.gain/x.put)>=.0005?` (${x.gain<0?'−':'+'}${nf(Math.abs(Math.round(x.gain/x.put*1000)/10))}%)`:'';
-const eurp=n=>n<1?new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR',maximumSignificantDigits:4}).format(n):eur(n);
-const un=n=>new Intl.NumberFormat('pt-PT',{maximumFractionDigits:8}).format(n);
+const eurp=n=>hide?DOTS:eurpR(n);
+const eurpR=n=>n<1?new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR',maximumSignificantDigits:4}).format(n):eurR(n);
+const un=n=>hide?'••••':new Intl.NumberFormat('pt-PT',{maximumFractionDigits:8}).format(n);
 const how=h=>h.kind==='Cash'?(h.seen?'contado a '+nice(h.seen):'notas e moedas'):trackOf(h)==='rate'?(lastRate(h)?.rate===0?'sem juros':lastRate(h)?`${nf(lastRate(h).rate)}% por ano${lastRate(h).tax?', depois do imposto':''}`:'ainda sem taxa'):trackOf(h)==='price'?(h.live?`${un(h.units)} × ${eurp(h.price)}, ${nice(h.priceDate)}`:h.units?`${un(h.units)} unidades, à espera do preço`:'escreve quantas tens, para seguir o preço'):h.seen?'valor de '+nice(h.seen):'ainda sem valor';
 const full2=()=>holds.map(h=>({...h,...sum(h)})).sort((a,b)=>b.val-a.val);
 function setForm(h){
@@ -546,7 +552,7 @@ async function snapDay(){
 const pick=()=>holds.find(h=>h.id===$('i-h').value);
 const flatNow=()=>($('i-h').value==='__new'?$('i-group').value:groupOf(pick()||{}))==='Everyday';
 function fields(){const fl=flatNow();$('i-actw').hidden=fl;const n=$('i-h').value==='__new',t=n?KINDS[$('i-kind').value]:trackOf(pick()||{});$('i-new').hidden=!n;$('isave').textContent='Guardar'+IN[lastPot];$('i-rate').hidden=t!=='rate';$('i-codew').hidden=t!=='price';const pr=t==='price'&&!fl,co=pr&&(n?$('i-kind').value:pick()?.kind)==='Crypto'&&mc;$('i-amountl').innerHTML=fl?'Saldo atual (€)':!pr?'Valor (€)':act==='value'?'Valor total de tudo o que tens (€)'+(co?' <i>opcional</i>':''):act==='in'?'Quanto pagaste no total (€)':'Quanto recebeste no total (€)';$('ihint').textContent=pr&&act==='value'?(co?'Escreve quantas moedas tens, somando todas as corretoras. A aplicação calcula o valor.':'Escreve quantas tens e quanto valem todas juntas, não o preço de uma.'):ACTS[act][1];$('i-unitw').hidden=!pr;const fw=!fl&&act!=='value',was=$('i-from').value;$('i-fromw').hidden=!fw;$('i-froml').textContent=act==='in'?'Pago com':'Vai para';$('i-from').innerHTML=acctOpts('Não alterar nenhum saldo',$('i-h').value);$('i-from').value=was;if($('i-from').selectedIndex<0)$('i-from').value='';$('i-unitl').textContent=act==='value'?'Quantas tens no total':act==='in'?'Quantas compraste':'Quantas vendeste';each()}
-function each(){const a=parse($('i-amount').value),u=unitsOf($('i-units').value);$('i-each').textContent=a>0&&u>0?`Dá ${eurp(a/u)} por unidade. Confirma se faz sentido.`:''}
+function each(){const a=parse($('i-amount').value),u=unitsOf($('i-units').value);$('i-each').textContent=a>0&&u>0?`Dá ${eurpR(a/u)} por unidade. Confirma se faz sentido.`:''}
 function acts(){$('iact').innerHTML=Object.entries(ACTS).map(([k,[l]])=>`<button type="button" data-act="${k}" aria-pressed="${k===act}">${l}</button>`).join('');$('ihint').textContent=ACTS[act][1];fields()}
 const isay=t=>{$('imsg').textContent=t};
 async function isave(){
@@ -671,6 +677,8 @@ $('form').onclick=e=>{const b=e.target.closest('button');if(!b)return;
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(['add','records','totals','invest'].includes(h)&&h!==view)go(h)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!draft.date&&$('f-date'))$('f-date').value=today()});
 
+function eye(){$('eye').setAttribute('aria-pressed',hide);$('eye').setAttribute('aria-label',hide?'Mostrar valores':'Ocultar valores')}
+$('eye').onclick=()=>{hide=!hide;try{localStorage.setItem('ocultar',hide?1:0)}catch{}eye();selects();fields();paint()};eye();
 $('waitb').onclick=()=>{if(navigator.onLine===false){$('waitt').textContent='Ainda sem internet. Nada se perdeu.';return}sendWaiting()};
 addEventListener('online',()=>setTimeout(sendWaiting,1500));setInterval(sendWaiting,30000);
 box.all().then(w=>{waiting=w||[];merge();paint();sendWaiting()}).catch(()=>{});
